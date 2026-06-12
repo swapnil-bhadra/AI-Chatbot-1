@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>local::chat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0c0f0a;
+    --bg-panel: #11150f;
+    --amber: #ffb000;
+    --amber-dim: #7a5c1e;
+    --text: #e8dcc0;
+    --text-dim: #8a8470;
+    --error: #ff5d4a;
+    --line: #2a2418;
+    --font: 'IBM Plex Mono', monospace;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html,body{
+    margin:0;
+    height:100%;
+    background: var(--bg);
+    font-family: var(--font);
+    color: var(--text);
+  }
+
+  body{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    min-height:100vh;
+    padding: 32px 16px;
+    background-image:
+      radial-gradient(circle at 50% 0%, rgba(255,176,0,0.06), transparent 60%),
+      repeating-linear-gradient(
+        0deg,
+        rgba(255,255,255,0.012) 0px,
+        rgba(255,255,255,0.012) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+  }
+
+  .frame{
+    width:100%;
+    max-width: 720px;
+    border: 1px solid var(--line);
+    background: var(--bg-panel);
+    display:flex;
+    flex-direction:column;
+    min-height: 80vh;
+    box-shadow: 0 0 60px rgba(255,176,0,0.04);
+  }
+
+  /* Header bar */
+  .topbar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .topbar .title{
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    color: var(--amber);
+    text-transform: lowercase;
+  }
+
+  .topbar .title::before{
+    content: "● ";
+    color: var(--amber);
+  }
+
+  .topbar .meta{
+    font-size: 11px;
+    color: var(--text-dim);
+    display:flex;
+    align-items:center;
+    gap: 14px;
+  }
+
+  .status-dot{
+    width:7px; height:7px;
+    border-radius:50%;
+    display:inline-block;
+    margin-right:6px;
+    background: var(--text-dim);
+    transition: background .2s, box-shadow .2s;
+  }
+  .status-dot.online{
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+  }
+  .status-dot.error{
+    background: var(--error);
+    box-shadow: 0 0 8px var(--error);
+  }
+
+  /* Config row */
+  .config{
+    display:flex;
+    gap:10px;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--line);
+    font-size: 11px;
+    color: var(--text-dim);
+    align-items:center;
+    flex-wrap: wrap;
+  }
+
+  .config label{ color: var(--text-dim); }
+
+  .config input, .config select{
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--amber);
+    font-family: var(--font);
+    font-size: 11px;
+    padding: 4px 8px;
+    outline:none;
+  }
+  .config input:focus, .config select:focus{
+    border-color: var(--amber-dim);
+  }
+  .config input#host{ width: 220px; }
+  .config input#model{ width: 110px; }
+
+  /* Chat area */
+  .chat{
+    flex:1;
+    overflow-y:auto;
+    padding: 18px;
+    display:flex;
+    flex-direction:column;
+    gap: 16px;
+  }
+
+  .chat::-webkit-scrollbar{ width: 8px; }
+  .chat::-webkit-scrollbar-thumb{ background: var(--line); }
+  .chat::-webkit-scrollbar-track{ background: transparent; }
+
+  .msg{
+    display:flex;
+    flex-direction:column;
+    gap: 4px;
+    max-width: 90%;
+  }
+
+  .msg.user{ align-self:flex-end; align-items:flex-end; }
+  .msg.bot{ align-self:flex-start; align-items:flex-start; }
+
+  .msg .label{
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .msg.user .label{ color: var(--amber-dim); }
+  .msg.bot .label{ color: var(--amber); }
+
+  .bubble{
+    font-size: 13.5px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+  }
+
+  .msg.user .bubble{
+    background: rgba(255,176,0,0.04);
+    border-color: var(--amber-dim);
+    color: var(--text);
+  }
+
+  .msg.bot .bubble{
+    background: transparent;
+    color: var(--text);
+  }
+
+  .msg.bot .bubble.streaming::after{
+    content: "▌";
+    color: var(--amber);
+    animation: blink 1s steps(1) infinite;
+    margin-left: 2px;
+  }
+
+  .msg.error .bubble{
+    border-color: var(--error);
+    color: var(--error);
+  }
+
+  @keyframes blink{
+    0%, 50%{ opacity:1; }
+    50.01%, 100%{ opacity:0; }
+  }
+
+  /* Empty state */
+  .empty{
+    flex:1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color: var(--text-dim);
+    font-size: 12.5px;
+    text-align:center;
+    padding: 40px;
+    line-height: 1.8;
+  }
+  .empty .prompt{
+    color: var(--amber);
+  }
+
+  /* Input row */
+  .input-row{
+    display:flex;
+    border-top: 1px solid var(--line);
+    padding: 14px 18px;
+    gap: 10px;
+    align-items:flex-end;
+  }
+
+  .input-row .prefix{
+    color: var(--amber);
+    font-size: 14px;
+    padding-top: 9px;
+    user-select: none;
+  }
+
+  textarea#input{
+    flex:1;
+    resize:none;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.5;
+    padding: 8px 0;
+    outline:none;
+    max-height: 140px;
+  }
+
+  textarea#input::placeholder{
+    color: var(--text-dim);
+  }
+
+  button#send{
+    background: transparent;
+    border: 1px solid var(--amber-dim);
+    color: var(--amber);
+    font-family: var(--font);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 9px 16px;
+    cursor:pointer;
+    transition: border-color .15s, background .15s;
+  }
+
+  button#send:hover{
+    border-color: var(--amber);
+    background: rgba(255,176,0,0.08);
+  }
+
+  button#send:disabled{
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  footer{
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-top: 14px;
+    text-align:center;
+    letter-spacing: 0.05em;
+  }
+
+  footer a{ color: var(--amber-dim); }
+</style>
+</head>
+<body>
+
+  <div class="frame">
+    <div class="topbar">
+      <div class="title">local::chat</div>
+      <div class="meta">
+        <span><span id="statusDot" class="status-dot"></span><span id="statusText">checking</span></span>
+      </div>
+    </div>
+
+    <div class="config">
+      <label for="host">host</label>
+      <input id="host" type="text" value="http://localhost:11434" spellcheck="false" />
+      <label for="model">model</label>
+      <input id="model" type="text" value="llama3" spellcheck="false" />
+    </div>
+
+    <div id="chat" class="chat">
+      <div class="empty" id="emptyState">
+        no messages yet<br/>
+        type something below and press <span class="prompt">enter</span> to talk to your local model
+      </div>
+    </div>
+
+    <div class="input-row">
+      <div class="prefix">&gt;</div>
+      <textarea id="input" rows="1" placeholder="ask something..."></textarea>
+      <button id="send">send</button>
+    </div>
+  </div>
+
+  <footer>
+    connects directly to <a href="https://ollama.com" target="_blank">ollama</a> running on this machine — nothing leaves your computer
+  </footer>
+
+<script>
+  const chatEl = document.getElementById('chat');
+  const inputEl = document.getElementById('input');
+  const sendBtn = document.getElementById('send');
+  const hostEl = document.getElementById('host');
+  const modelEl = document.getElementById('model');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const emptyState = document.getElementById('emptyState');
+
+  let history = [];
+
+  // Auto-resize textarea
+  inputEl.addEventListener('input', () => {
+    inputEl.style.height = 'auto';
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + 'px';
+  });
+
+  inputEl.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter' && !e.shiftKey){
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  sendBtn.addEventListener('click', sendMessage);
+
+  function addMessage(role, text, opts = {}){
+    if(emptyState) emptyState.remove();
+
+    const wrap = document.createElement('div');
+    wrap.className = 'msg ' + (opts.error ? 'error' : role);
+
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = opts.error ? 'error' : (role === 'user' ? 'you' : 'model');
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble' + (opts.streaming ? ' streaming' : '');
+    bubble.textContent = text;
+
+    wrap.appendChild(label);
+    wrap.appendChild(bubble);
+    chatEl.appendChild(wrap);
+    chatEl.scrollTop = chatEl.scrollHeight;
+
+    return bubble;
+  }
+
+  async function sendMessage(){
+    const text = inputEl.value.trim();
+    if(!text) return;
+
+    inputEl.value = '';
+    inputEl.style.height = 'auto';
+    sendBtn.disabled = true;
+
+    addMessage('user', text);
+    history.push({ role: 'user', content: text });
+
+    const botBubble = addMessage('bot', '', { streaming: true });
+
+    const host = hostEl.value.trim().replace(/\/$/, '');
+    const model = modelEl.value.trim();
+
+    try{
+      const response = await fetch(`${host}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: model,
+          messages: [
+            { role: 'system', content: 'You are a helpful, concise assistant.' },
+            ...history
+          ],
+          stream: true
+        })
+      });
+
+      if(!response.ok){
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let fullReply = '';
+      let buffer = '';
+
+      while(true){
+        const { done, value } = await reader.read();
+        if(done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop(); // keep incomplete line for next chunk
+
+        for(const line of lines){
+          if(!line.trim()) continue;
+          try{
+            const json = JSON.parse(line);
+            if(json.message?.content){
+              fullReply += json.message.content;
+              botBubble.textContent = fullReply;
+              chatEl.scrollTop = chatEl.scrollHeight;
+            }
+          }catch(e){ /* ignore partial JSON */ }
+        }
+      }
+
+      botBubble.classList.remove('streaming');
+      history.push({ role: 'assistant', content: fullReply });
+      setStatus('online');
+
+    }catch(err){
+      botBubble.parentElement.remove();
+      addMessage('bot', `could not reach ollama at ${host}. ${err.message}.\n\nmake sure ollama is running and CORS is enabled (see setup notes).`, { error: true });
+      setStatus('error');
+    }finally{
+      sendBtn.disabled = false;
+      inputEl.focus();
+    }
+  }
+
+  function setStatus(state){
+    statusDot.classList.remove('online', 'error');
+    if(state === 'online'){
+      statusDot.classList.add('online');
+      statusText.textContent = 'connected';
+    }else if(state === 'error'){
+      statusDot.classList.add('error');
+      statusText.textContent = 'unreachable';
+    }else{
+      statusText.textContent = 'checking';
+    }
+  }
+
+  // Initial connectivity check
+  async function checkConnection(){
+    try{
+      const res = await fetch(`${hostEl.value.trim().replace(/\/$/, '')}/api/tags`);
+      if(res.ok){ setStatus('online'); } else { setStatus('error'); }
+    }catch(e){
+      setStatus('error');
+    }
+  }
+
+  checkConnection();
+  inputEl.focus();
+</script>
+
+</body>
+</html>
